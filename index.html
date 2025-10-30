@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Budget Tracker</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <header>
+            <h1>Budget Tracker</h1>
+            <div class="period-info">
+                <span id="currentPeriod"></span>
+                <button class="btn-secondary" onclick="showNewPeriodModal()">Nouvelle période</button>
+            </div>
+        </header>
+
+        <!-- Dashboard Summary -->
+        <div class="dashboard">
+            <div class="summary-card primary">
+                <div class="card-header">
+                    <span class="emoji">💰</span>
+                    <h3>Entrées totales</h3>
+                </div>
+                <div class="amount large" id="totalIncome">0 €</div>
+                <div class="detail">
+                    <span>Salaire : <span id="salaryAmount">0 €</span></span>
+                    <span>Autres : <span id="otherIncomeAmount">0 €</span></span>
+                </div>
+            </div>
+
+            <div class="summary-card danger">
+                <div class="card-header">
+                    <span class="emoji">💸</span>
+                    <h3>Dépenses totales</h3>
+                </div>
+                <div class="amount large" id="totalExpenses">0 €</div>
+                <div class="detail">
+                    <span id="expensePercentage">0% de l'objectif</span>
+                </div>
+            </div>
+
+            <div class="summary-card success">
+                <div class="card-header">
+                    <span class="emoji">📊</span>
+                    <h3>Économies</h3>
+                </div>
+                <div class="amount large" id="savings">0 €</div>
+                <div class="detail">
+                    <span id="savingsPercentage">0% du salaire</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Savings Goals -->
+        <div class="goals-section">
+            <h2>Objectifs d'économie</h2>
+            <div class="goals-grid">
+                <div class="goal-card">
+                    <div class="goal-header">
+                        <span>Objectif 1</span>
+                        <input type="number" id="goal1" value="1000" onchange="saveGoals()">
+                        <span>€</span>
+                    </div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="goal1Progress"></div>
+                    </div>
+                    <span class="goal-percentage" id="goal1Percentage">0%</span>
+                </div>
+                <div class="goal-card">
+                    <div class="goal-header">
+                        <span>Objectif 2</span>
+                        <input type="number" id="goal2" value="1200" onchange="saveGoals()">
+                        <span>€</span>
+                    </div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="goal2Progress"></div>
+                    </div>
+                    <span class="goal-percentage" id="goal2Percentage">0%</span>
+                </div>
+                <div class="goal-card">
+                    <div class="goal-header">
+                        <span>Objectif 3</span>
+                        <input type="number" id="goal3" value="1400" onchange="saveGoals()">
+                        <span>€</span>
+                    </div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="goal3Progress"></div>
+                    </div>
+                    <span class="goal-percentage" id="goal3Percentage">0%</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Income Section -->
+        <section class="section">
+            <div class="section-header">
+                <h2><span class="emoji">💰</span> Entrées d'argent</h2>
+                <button class="btn-primary" onclick="showIncomeModal()">+ Ajouter</button>
+            </div>
+            <div class="subsection">
+                <h3>Salaire</h3>
+                <div id="salaryList" class="transaction-list"></div>
+            </div>
+            <div class="subsection">
+                <h3>Autres entrées</h3>
+                <div id="otherIncomeList" class="transaction-list"></div>
+            </div>
+        </section>
+
+        <!-- Expenses Categories -->
+        <section class="section">
+            <div class="section-header">
+                <h2><span class="emoji">🛒</span> Courses</h2>
+                <button class="btn-primary" onclick="showExpenseModal('courses')">+ Ajouter</button>
+            </div>
+            <div id="coursesList" class="transaction-list"></div>
+            <div class="section-total">Total : <span id="coursesTotal">0 €</span></div>
+        </section>
+
+        <section class="section">
+            <div class="section-header">
+                <h2><span class="emoji">⛽</span> Essence</h2>
+                <button class="btn-primary" onclick="showExpenseModal('essence')">+ Ajouter</button>
+            </div>
+            <div id="essenceList" class="transaction-list"></div>
+            <div class="section-total">Total : <span id="essenceTotal">0 €</span></div>
+        </section>
+
+        <section class="section">
+            <div class="section-header">
+                <h2><span class="emoji">🧼</span> Laverie</h2>
+                <button class="btn-primary" onclick="showExpenseModal('laverie')">+ Ajouter</button>
+            </div>
+            <div id="laverieList" class="transaction-list"></div>
+            <div class="section-total">Total : <span id="laverieTotal">0 €</span></div>
+        </section>
+
+        <section class="section">
+            <div class="section-header">
+                <h2><span class="emoji">🔁</span> Abonnements</h2>
+                <button class="btn-primary" onclick="showExpenseModal('abonnements')">+ Ajouter</button>
+            </div>
+            <div id="abonnementsList" class="transaction-list"></div>
+            <div class="section-total">Total : <span id="abonnementsTotal">0 €</span></div>
+        </section>
+
+        <section class="section">
+            <div class="section-header">
+                <h2><span class="emoji">🍽️</span> Restaurants et bars</h2>
+                <button class="btn-primary" onclick="showExpenseModal('restaurants')">+ Ajouter</button>
+            </div>
+            <div id="restaurantsList" class="transaction-list"></div>
+            <div class="section-total">Total : <span id="restaurantsTotal">0 €</span></div>
+        </section>
+
+        <section class="section">
+            <div class="section-header">
+                <h2><span class="emoji">📈</span> Investissement</h2>
+                <button class="btn-primary" onclick="showExpenseModal('investissement')">+ Ajouter</button>
+            </div>
+            <div id="investissementList" class="transaction-list"></div>
+            <div class="section-total">Total : <span id="investissementTotal">0 €</span></div>
+        </section>
+
+        <section class="section">
+            <div class="section-header">
+                <h2><span class="emoji">🎁</span> Cadeaux et plaisirs</h2>
+                <button class="btn-primary" onclick="showExpenseModal('cadeaux')">+ Ajouter</button>
+            </div>
+            <div id="cadeauxList" class="transaction-list"></div>
+            <div class="section-total">Total : <span id="cadeauxTotal">0 €</span></div>
+        </section>
+
+        <!-- Footer Info -->
+        <footer>
+            <div class="footer-info">
+                <div>Dernière mise à jour : <span id="lastUpdate"></span></div>
+                <div>Prochaine paie : <span id="nextPayday"></span></div>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Modal for Income -->
+    <div id="incomeModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Ajouter une entrée d'argent</h2>
+                <button class="close-btn" onclick="closeModal('incomeModal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label>Type</label>
+                    <select id="incomeType">
+                        <option value="salary">Salaire</option>
+                        <option value="other">Autre entrée</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Description</label>
+                    <input type="text" id="incomeDescription" placeholder="Ex: Paie Worldline">
+                </div>
+                <div class="form-group">
+                    <label>Montant (€)</label>
+                    <input type="number" id="incomeAmount" step="0.01" placeholder="0.00">
+                </div>
+                <div class="form-group">
+                    <label>Date</label>
+                    <input type="date" id="incomeDate">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn-secondary" onclick="closeModal('incomeModal')">Annuler</button>
+                <button class="btn-primary" onclick="addIncome()">Ajouter</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal for Expenses -->
+    <div id="expenseModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="expenseModalTitle">Ajouter une dépense</h2>
+                <button class="close-btn" onclick="closeModal('expenseModal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label>Description</label>
+                    <input type="text" id="expenseDescription" placeholder="Ex: Auchan">
+                </div>
+                <div class="form-group">
+                    <label>Montant (€)</label>
+                    <input type="number" id="expenseAmount" step="0.01" placeholder="0.00">
+                </div>
+                <div class="form-group">
+                    <label>Date</label>
+                    <input type="date" id="expenseDate">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn-secondary" onclick="closeModal('expenseModal')">Annuler</button>
+                <button class="btn-primary" onclick="addExpense()">Ajouter</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal for New Period -->
+    <div id="newPeriodModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Nouvelle période budgétaire</h2>
+                <button class="close-btn" onclick="closeModal('newPeriodModal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label>Date de début</label>
+                    <input type="date" id="periodStart">
+                </div>
+                <div class="form-group">
+                    <label>Date de fin</label>
+                    <input type="date" id="periodEnd">
+                </div>
+                <div class="form-group">
+                    <label>Prochaine date de paie</label>
+                    <input type="date" id="periodPayday">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn-secondary" onclick="closeModal('newPeriodModal')">Annuler</button>
+                <button class="btn-primary" onclick="createNewPeriod()">Créer</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
