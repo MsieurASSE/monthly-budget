@@ -11,9 +11,21 @@
         <!-- Header -->
         <header>
             <h1>Budget Tracker</h1>
-            <div class="period-info">
-                <span id="currentPeriod"></span>
-                <button class="btn-secondary" onclick="showNewPeriodModal()">Nouvelle période</button>
+            <div class="header-controls">
+                <div class="period-info">
+                    <span id="currentPeriod"></span>
+                    <button class="btn-secondary" onclick="showNewPeriodModal()">Nouvelle période</button>
+                </div>
+                <div class="auth-controls">
+                    <div id="authStatus" class="auth-status">
+                        <span id="userEmail" class="user-email"></span>
+                        <button class="btn-secondary btn-sm" id="authButton" onclick="handleAuthButtonClick()">Se connecter</button>
+                    </div>
+                    <div id="syncStatus" class="sync-status" style="display: none;">
+                        <span class="sync-indicator">🔄</span>
+                        <span id="syncMessage">Synchronisé</span>
+                    </div>
+                </div>
             </div>
         </header>
 
@@ -274,6 +286,48 @@
         </div>
     </div>
 
+    <!-- Modal for Authentication -->
+    <div id="authModal" class="modal">
+        <div class="modal-content auth-modal">
+            <div class="modal-header">
+                <h2 id="authModalTitle">Connexion</h2>
+                <button class="close-btn" onclick="closeModal('authModal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div id="authError" class="auth-error hidden"></div>
+                <div class="form-group">
+                    <label for="authEmail">Email</label>
+                    <input type="email" id="authEmail" placeholder="exemple@domaine.com">
+                </div>
+                <div class="form-group">
+                    <label for="authPassword">Mot de passe</label>
+                    <input type="password" id="authPassword" placeholder="••••••••">
+                </div>
+            </div>
+            <div class="modal-footer auth-footer">
+                <button class="link-button" id="toggleAuthMode" onclick="toggleAuthMode()">Créer un compte</button>
+                <div class="auth-actions">
+                    <button class="btn-secondary" onclick="closeModal('authModal')">Annuler</button>
+                    <button class="btn-primary" onclick="submitAuthForm()" id="authSubmitButton">Continuer</button>
+                </div>
+            </div>
+            <div class="modal-body auth-social">
+                <div class="separator">
+                    <span>ou</span>
+                </div>
+                <button class="btn-google" onclick="signInWithGoogle()">
+                    <span class="google-icon">G</span>
+                    Continuer avec Google
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase and App Scripts -->
+    <script src="firebase-config.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js"></script>
     <script src="app.js"></script>
 </body>
 </html>

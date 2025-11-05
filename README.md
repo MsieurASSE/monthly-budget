@@ -4,6 +4,15 @@ Une application web simple et élégante pour suivre votre budget mensuel, inspi
 
 ## Fonctionnalités
 
+### 🔄 Synchronisation cross-device (NOUVEAU!)
+- **Synchronisation cloud automatique** avec Firebase
+- **Accédez à vos données** depuis n'importe quel appareil ou navigateur
+- **Authentification sécurisée** (Email/Password + Google)
+- **Synchronisation en temps réel** - Les modifications apparaissent instantanément
+- **Fallback localStorage** - Fonctionne sans connexion
+
+👉 [**Guide de configuration Firebase**](FIREBASE_SETUP.md)
+
 ### Dashboard intuitif
 - Vue d'ensemble de vos entrées d'argent (salaire et autres)
 - Suivi des dépenses totales
@@ -87,16 +96,29 @@ L'application effectue les calculs suivants :
 - HTML5
 - CSS3 (Design inspiré d'Apple)
 - JavaScript Vanilla (ES6+)
-- LocalStorage pour la persistance
+- LocalStorage pour la persistance hors ligne
+- Firebase Authentication & Firestore (optionnel pour la synchronisation cloud)
 
 ## Compatibilité
 
 - Chrome, Firefox, Safari, Edge (versions récentes)
 - Responsive : fonctionne sur mobile, tablette et desktop
 
-## Données
+## Données et Synchronisation
 
-Les données sont stockées localement dans votre navigateur (LocalStorage). Elles ne sont jamais envoyées sur un serveur. Pour réinitialiser complètement l'application, videz le LocalStorage de votre navigateur ou créez une nouvelle période avec réinitialisation.
+### Mode Local (par défaut)
+Les données sont stockées localement dans votre navigateur (LocalStorage). Elles ne sont jamais envoyées sur un serveur.
+
+### Mode Synchronisé (optionnel)
+Après configuration de Firebase :
+- Les données sont automatiquement sauvegardées dans Firebase Firestore
+- Synchronisation en temps réel entre tous vos appareils
+- Vos données restent privées et sécurisées (seul votre compte y a accès)
+- Fallback automatique vers localStorage si la connexion échoue
+
+Pour activer la synchronisation cloud, consultez le [guide de configuration Firebase](FIREBASE_SETUP.md).
+
+Pour réinitialiser complètement l'application, videz le LocalStorage de votre navigateur ou créez une nouvelle période avec réinitialisation.
 
 ## Raccourcis clavier
 
