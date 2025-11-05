@@ -1,6 +1,6 @@
 // Budget Tracker Application
 // Data Structure
-let budgetData = {
+const DEFAULT_BUDGET_DATA = {
     period: {
         start: null,
         end: null,
@@ -26,11 +26,30 @@ let budgetData = {
     }
 };
 
+let budgetData = JSON.parse(JSON.stringify(DEFAULT_BUDGET_DATA));
+
 // Current category for expense modal
 let currentExpenseCategory = '';
 
+// Helper to get default budget data
+function getDefaultBudgetData() {
+    return JSON.parse(JSON.stringify(DEFAULT_BUDGET_DATA));
+}
+
+// Auth state
+let isSignupMode = false;
+let firebaseApp = null;
+let firebaseAuth = null;
+let firebaseDB = null;
+let currentUser = null;
+let isSyncing = false;
+let unsubscribeFirebase = null;
+let lastRemoteDataString = '';
+let isApplyingRemoteUpdate = false;
+
 // Initialize app on load
 document.addEventListener('DOMContentLoaded', () => {
+    initializeFirebase();
     loadData();
     updateUI();
     setTodayAsDefault();
@@ -46,13 +65,46 @@ function setTodayAsDefault() {
     });
 }
 
+// Normalize loaded data to ensure all keys exist
+function normalizeBudgetData(data = {}) {
+    const normalized = getDefaultBudgetData();
+
+    if (data.period) {
+        normalized.period = {
+            ...normalized.period,
+            ...(data.period || {})
+        };
+    }
+
+    normalized.income.salary = Array.isArray(data?.income?.salary) ? data.income.salary : [];
+    normalized.income.other = Array.isArray(data?.income?.other) ? data.income.other : [];
+
+    const expenseCategories = new Set([
+        ...Object.keys(DEFAULT_BUDGET_DATA.expenses),
+        ...Object.keys(data?.expenses || {})
+    ]);
+
+    expenseCategories.forEach(category => {
+        normalized.expenses[category] = Array.isArray(data?.expenses?.[category])
+            ? data.expenses[category]
+            : [];
+    });
+
+    normalized.goals.goal1 = typeof data?.goals?.goal1 === 'number' ? data.goals.goal1 : DEFAULT_BUDGET_DATA.goals.goal1;
+    normalized.goals.goal2 = typeof data?.goals?.goal2 === 'number' ? data.goals.goal2 : DEFAULT_BUDGET_DATA.goals.goal2;
+    normalized.goals.goal3 = typeof data?.goals?.goal3 === 'number' ? data.goals.goal3 : DEFAULT_BUDGET_DATA.goals.goal3;
+
+    return normalized;
+}
+
 // Load data from localStorage
 function loadData() {
     const saved = localStorage.getItem('budgetData');
     if (saved) {
-        budgetData = JSON.parse(saved);
+        budgetData = normalizeBudgetData(JSON.parse(saved));
     } else {
         // Initialize with current month if no data
+        budgetData = getDefaultBudgetData();
         const today = new Date();
         const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
         const lastDay = new Date(today.getFullYear(), today.getMonth() + 1, 0);
@@ -69,6 +121,11 @@ function loadData() {
 function saveData() {
     localStorage.setItem('budgetData', JSON.stringify(budgetData));
     updateLastUpdate();
+    
+    // Sync to Firebase if user is signed in (not if applying remote update)
+    if (currentUser && !isApplyingRemoteUpdate) {
+        syncToFirebase();
+    }
 }
 
 // Update last update timestamp
@@ -454,3 +511,370 @@ document.addEventListener('keydown', (e) => {
         });
     }
 });
+
+// ===== Firebase Authentication and Sync =====
+
+// Initialize Firebase
+function initializeFirebase() {
+    const authButton = document.getElementById('authButton');
+    const userEmail = document.getElementById('userEmail');
+    const authControls = document.querySelector('.auth-controls');
+
+    const disableCloudSyncUI = (message) => {
+        if (userEmail) {
+            userEmail.textContent = message || 'Mode local uniquement';
+        }
+        if (authButton) {
+            authButton.textContent = 'Sync indisponible';
+            authButton.disabled = true;
+        }
+        if (authControls) {
+            authControls.classList.add('auth-disabled');
+        }
+    };
+
+    const config = window.firebaseConfig;
+    const sdkLoaded = typeof firebase !== 'undefined';
+    const isSampleConfig = !config ||
+        config.apiKey === 'YOUR_API_KEY' ||
+        config.projectId === 'YOUR_PROJECT_ID' ||
+        (typeof config.apiKey === 'string' && config.apiKey.includes('Demo_Replace'));
+
+    if (!sdkLoaded || isSampleConfig) {
+        console.log('Firebase non configuré, utilisation du localStorage uniquement');
+        disableCloudSyncUI('Mode local uniquement');
+        return;
+    }
+
+    try {
+        firebaseApp = firebase.apps && firebase.apps.length > 0
+            ? firebase.app()
+            : firebase.initializeApp(config);
+        firebaseAuth = firebase.auth();
+        firebaseDB = firebase.firestore();
+
+        if (authButton) {
+            authButton.disabled = false;
+        }
+        if (authControls) {
+            authControls.classList.remove('auth-disabled');
+        }
+
+        // Listen to auth state changes
+        firebaseAuth.onAuthStateChanged(async (user) => {
+            currentUser = user;
+            updateAuthUI(user);
+
+            if (user) {
+                // User signed in, start real-time sync
+                await startRealtimeSync();
+            } else {
+                // User signed out, stop real-time sync
+                stopRealtimeSync();
+            }
+        });
+
+        updateAuthUI(firebaseAuth.currentUser);
+        console.log('Firebase initialisé avec succès');
+    } catch (error) {
+        console.error('Erreur d\'initialisation Firebase:', error);
+        disableCloudSyncUI('Erreur de configuration');
+    }
+}
+
+// Update UI based on auth state
+function updateAuthUI(user) {
+    const authButton = document.getElementById('authButton');
+    const userEmail = document.getElementById('userEmail');
+    const syncStatus = document.getElementById('syncStatus');
+    const syncMessage = document.getElementById('syncMessage');
+
+    if (!authButton || !userEmail || !syncStatus || !syncMessage) {
+        return;
+    }
+
+    if (!firebaseAuth) {
+        userEmail.textContent = 'Mode local uniquement';
+        authButton.textContent = 'Sync indisponible';
+        authButton.disabled = true;
+        syncStatus.style.display = 'none';
+        return;
+    }
+
+    authButton.disabled = false;
+
+    if (user) {
+        userEmail.textContent = user.email;
+        authButton.textContent = 'Se déconnecter';
+        syncStatus.style.display = 'flex';
+        syncMessage.textContent = 'Synchronisé';
+    } else {
+        userEmail.textContent = 'Non connecté';
+        authButton.textContent = 'Se connecter';
+        syncStatus.style.display = 'none';
+        syncMessage.textContent = 'Synchronisation inactive';
+    }
+}
+
+// Show/hide sync status
+function showSyncStatus(message, syncing = false) {
+    const syncStatus = document.getElementById('syncStatus');
+    const syncMessage = document.getElementById('syncMessage');
+
+    if (!syncStatus || !syncMessage) {
+        return;
+    }
+
+    syncMessage.textContent = message;
+
+    if (syncing) {
+        syncStatus.classList.add('syncing');
+    } else {
+        syncStatus.classList.remove('syncing');
+    }
+}
+
+// Handle auth button click
+function handleAuthButtonClick() {
+    if (!firebaseAuth) {
+        alert('La synchronisation cloud n\'est pas configurée.');
+        return;
+    }
+
+    if (currentUser) {
+        signOutUser();
+    } else {
+        showAuthModal();
+    }
+}
+
+// Show auth modal
+function showAuthModal() {
+    if (!firebaseAuth) {
+        alert('La synchronisation cloud n\'est pas disponible.');
+        return;
+    }
+
+    isSignupMode = false;
+    updateAuthModalUI();
+    document.getElementById('authEmail').value = '';
+    document.getElementById('authPassword').value = '';
+    hideAuthError();
+    showModal('authModal');
+}
+
+// Toggle between signin and signup
+function toggleAuthMode() {
+    isSignupMode = !isSignupMode;
+    updateAuthModalUI();
+    hideAuthError();
+}
+
+// Update auth modal UI
+function updateAuthModalUI() {
+    const title = document.getElementById('authModalTitle');
+    const toggleButton = document.getElementById('toggleAuthMode');
+    const submitButton = document.getElementById('authSubmitButton');
+    
+    if (isSignupMode) {
+        title.textContent = 'Créer un compte';
+        toggleButton.textContent = 'Se connecter';
+        submitButton.textContent = 'S\'inscrire';
+    } else {
+        title.textContent = 'Connexion';
+        toggleButton.textContent = 'Créer un compte';
+        submitButton.textContent = 'Continuer';
+    }
+}
+
+// Submit auth form
+async function submitAuthForm() {
+    if (!firebaseAuth) {
+        showAuthError('La synchronisation n\'est pas disponible.');
+        return;
+    }
+
+    const email = document.getElementById('authEmail').value.trim();
+    const password = document.getElementById('authPassword').value;
+
+    if (!email || !password) {
+        showAuthError('Veuillez remplir tous les champs');
+        return;
+    }
+
+    if (password.length < 6) {
+        showAuthError('Le mot de passe doit contenir au moins 6 caractères');
+        return;
+    }
+
+    try {
+        if (isSignupMode) {
+            await signUpWithEmail(email, password);
+        } else {
+            await signInWithEmail(email, password);
+        }
+    } catch (error) {
+        showAuthError(getErrorMessage(error));
+    }
+}
+
+// Sign up with email and password
+async function signUpWithEmail(email, password) {
+    try {
+        const userCredential = await firebaseAuth.createUserWithEmailAndPassword(email, password);
+        console.log('Compte créé:', userCredential.user.email);
+        closeModal('authModal');
+    } catch (error) {
+        throw error;
+    }
+}
+
+// Sign in with email and password
+async function signInWithEmail(email, password) {
+    try {
+        const userCredential = await firebaseAuth.signInWithEmailAndPassword(email, password);
+        console.log('Connecté:', userCredential.user.email);
+        closeModal('authModal');
+    } catch (error) {
+        throw error;
+    }
+}
+
+// Sign in with Google
+async function signInWithGoogle() {
+    if (!firebaseAuth) {
+        showAuthError('La synchronisation n\'est pas disponible.');
+        return;
+    }
+
+    try {
+        const provider = new firebase.auth.GoogleAuthProvider();
+        const result = await firebaseAuth.signInWithPopup(provider);
+        console.log('Connecté avec Google:', result.user.email);
+        closeModal('authModal');
+    } catch (error) {
+        showAuthError(getErrorMessage(error));
+    }
+}
+
+// Sign out
+async function signOutUser() {
+    if (!firebaseAuth) {
+        return;
+    }
+
+    try {
+        await firebaseAuth.signOut();
+        console.log('Déconnecté');
+    } catch (error) {
+        console.error('Erreur de déconnexion:', error);
+        alert('Erreur lors de la déconnexion');
+    }
+}
+
+// Sync data to Firebase
+async function syncToFirebase() {
+    if (!currentUser || !firebaseDB || !firebaseAuth || isSyncing || isApplyingRemoteUpdate) {
+        return;
+    }
+    
+    isSyncing = true;
+    showSyncStatus('Synchronisation...', true);
+    
+    try {
+        const userDocRef = firebaseDB.collection('users').doc(currentUser.uid)
+            .collection('budgetData').doc('current');
+        
+        const payload = {
+            data: budgetData,
+            lastUpdated: firebase.firestore.FieldValue.serverTimestamp()
+        };
+        
+        await userDocRef.set(payload);
+        lastRemoteDataString = JSON.stringify(payload.data);
+        showSyncStatus('Synchronisé', false);
+    } catch (error) {
+        console.error('Erreur de synchronisation:', error);
+        showSyncStatus('Erreur de sync', false);
+    } finally {
+        isSyncing = false;
+    }
+}
+
+// Show auth error
+function showAuthError(message) {
+    const errorDiv = document.getElementById('authError');
+    errorDiv.textContent = message;
+    errorDiv.classList.remove('hidden');
+}
+
+// Hide auth error
+function hideAuthError() {
+    const errorDiv = document.getElementById('authError');
+    errorDiv.classList.add('hidden');
+}
+
+// Get user-friendly error message
+function getErrorMessage(error) {
+    const errorMessages = {
+        'auth/email-already-in-use': 'Cette adresse email est déjà utilisée',
+        'auth/invalid-email': 'Adresse email invalide',
+        'auth/weak-password': 'Mot de passe trop faible (minimum 6 caractères)',
+        'auth/user-not-found': 'Aucun compte trouvé avec cet email',
+        'auth/wrong-password': 'Mot de passe incorrect',
+        'auth/too-many-requests': 'Trop de tentatives. Réessayez plus tard',
+        'auth/popup-closed-by-user': 'Connexion annulée',
+        'auth/cancelled-popup-request': 'Connexion annulée'
+    };
+    
+    return errorMessages[error.code] || error.message || 'Une erreur est survenue';
+}
+
+// Start real-time synchronization
+async function startRealtimeSync() {
+    if (!currentUser || !firebaseDB) return;
+    
+    stopRealtimeSync();
+    
+    showSyncStatus('Chargement...', true);
+    
+    const userDocRef = firebaseDB.collection('users').doc(currentUser.uid)
+        .collection('budgetData').doc('current');
+    
+    unsubscribeFirebase = userDocRef.onSnapshot((doc) => {
+        if (doc.exists) {
+            const remoteData = doc.data().data;
+            const remoteDataString = JSON.stringify(remoteData);
+            
+            if (remoteDataString !== lastRemoteDataString) {
+                lastRemoteDataString = remoteDataString;
+                applyRemoteData(remoteData);
+            }
+            
+            showSyncStatus('Synchronisé', false);
+        } else {
+            syncToFirebase();
+        }
+    }, (error) => {
+        console.error('Erreur de synchronisation en temps réel:', error);
+        showSyncStatus('Erreur de sync', false);
+    });
+}
+
+// Stop real-time synchronization
+function stopRealtimeSync() {
+    if (unsubscribeFirebase) {
+        unsubscribeFirebase();
+        unsubscribeFirebase = null;
+    }
+    lastRemoteDataString = '';
+}
+
+// Apply remote data from Firebase
+function applyRemoteData(remoteData) {
+    isApplyingRemoteUpdate = true;
+    budgetData = normalizeBudgetData(remoteData);
+    localStorage.setItem('budgetData', JSON.stringify(budgetData));
+    updateUI();
+    isApplyingRemoteUpdate = false;
+}
